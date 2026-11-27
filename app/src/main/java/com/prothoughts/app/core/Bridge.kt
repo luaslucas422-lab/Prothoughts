@@ -9,6 +9,7 @@ import com.prothoughts.app.Prefs
 import com.prothoughts.app.adb.AdbAuthException
 import com.prothoughts.app.adb.AdbConnection
 import com.prothoughts.app.adb.AdbKeys
+import com.prothoughts.app.adb.PortFinder
 import com.prothoughts.app.adb.PtAdbManager
 import com.prothoughts.app.adb.ShellTransport
 import com.prothoughts.app.adb.WirelessTransport
@@ -126,10 +127,9 @@ object Bridge {
             val switchedOn = enableWirelessDebugging()
             if (switchedOn) Thread.sleep(1500)
             val m = manager()
-            val ok = try {
-                m.autoConnect(app, 10_000)
-            } catch (e: Exception) {
-                false
+            val ok = tryWirelessPort(m, Prefs.wirelessPort) || run {
+                val found = PortFinder.findConnectPort(app, 8000)
+                found != null && found != Prefs.wirelessPort && tryWirelessPort(m, found)
             }
             if (!ok) {
                 setState(
@@ -145,6 +145,21 @@ object Bridge {
             setState(State.CONNECTED, null)
             onConnected()
             return true
+        }
+    }
+
+    private fun tryWirelessPort(m: PtAdbManager, port: Int): Boolean {
+        if (port <= 0) return false
+        return try {
+            val ok = m.connect("127.0.0.1", port)
+            if (ok) Prefs.wirelessPort = port
+            ok
+        } catch (e: Exception) {
+            try {
+                m.disconnect()
+            } catch (_: Exception) {
+            }
+            false
         }
     }
 

@@ -57,6 +57,7 @@ object Prefs {
     var bridgeApproved by bool("bridge_approved", false)
     var bridgeMode by int("bridge_mode", BRIDGE_HEADSET)
     var wirelessPaired by bool("wireless_paired", false)
+    var wirelessPort by int("wireless_port", 0)
 
     // Updates
     var autoUpdateCheck by bool("auto_update_check", true)

@@ -69,10 +69,15 @@ class WirelessTransport(private val manager: PtAdbManager) : ShellTransport {
 }
 
 /**
- * Finds the port of the "Pair device with pairing code" dialog through mDNS,
- * so the user only has to type the six digit code.
+ * Finds a local adb service port through mDNS: the "Pair device with pairing
+ * code" dialog, or the Wireless debugging connection port, which changes
+ * every time Wireless debugging is switched on.
  */
-class PairingPortFinder(context: Context, private val onFound: (Int) -> Unit) {
+class PortFinder(
+    context: Context,
+    private val serviceType: String = PAIRING,
+    private val onFound: (Int) -> Unit,
+) {
 
     private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
     private val main = Handler(Looper.getMainLooper())
@@ -92,7 +97,7 @@ class PairingPortFinder(context: Context, private val onFound: (Int) -> Unit) {
         }
         listener = l
         try {
-            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, l)
+            nsd.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, l)
         } catch (_: Exception) {
             listener = null
         }
@@ -133,7 +138,24 @@ class PairingPortFinder(context: Context, private val onFound: (Int) -> Unit) {
         emptySet()
     }
 
-    private companion object {
-        const val SERVICE_TYPE = "_adb-tls-pairing._tcp"
+    companion object {
+        const val PAIRING = "_adb-tls-pairing._tcp"
+        const val CONNECT = "_adb-tls-connect._tcp"
+
+        /** Blocking. Waits for the Wireless debugging port, or returns null. */
+        fun findConnectPort(context: Context, timeoutMs: Long): Int? {
+            val latch = java.util.concurrent.CountDownLatch(1)
+            var port: Int? = null
+            val finder = PortFinder(context, CONNECT) { p ->
+                if (port == null) {
+                    port = p
+                    latch.countDown()
+                }
+            }
+            finder.start()
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+            finder.stop()
+            return port
+        }
     }
 }

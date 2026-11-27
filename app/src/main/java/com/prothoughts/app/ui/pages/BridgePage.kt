@@ -5,7 +5,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.prothoughts.app.Prefs
-import com.prothoughts.app.adb.PairingPortFinder
+import com.prothoughts.app.adb.PortFinder
 import com.prothoughts.app.core.Bridge
 import com.prothoughts.app.ui.Card
 import com.prothoughts.app.ui.Dot
@@ -51,7 +51,7 @@ class BridgePage(act: MainActivity) : Page(act) {
     private lateinit var pairPort: EditText
     private lateinit var pairButton: PtButton
     private lateinit var pairNote: TextView
-    private var finder: PairingPortFinder? = null
+    private var finder: PortFinder? = null
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     private val listener: () -> Unit = { refresh() }
@@ -256,7 +256,7 @@ class BridgePage(act: MainActivity) : Page(act) {
     override fun onShow() {
         Bridge.addListener(listener)
         if (finder == null) {
-            finder = PairingPortFinder(ctx) { found ->
+            finder = PortFinder(ctx) { found ->
                 pairPort.setText(found.toString())
                 if (pairNote.text.isNullOrEmpty() || pairNote.currentTextColor == Palette.WARN) {
                     pairNote.text = "Found the pairing window on port $found."
