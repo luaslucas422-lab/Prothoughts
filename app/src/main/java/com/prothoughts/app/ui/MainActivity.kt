@@ -20,6 +20,7 @@ import com.prothoughts.app.ui.pages.DisplayPage
 import com.prothoughts.app.ui.pages.NetworkPage
 import com.prothoughts.app.ui.pages.OverlayPage
 import com.prothoughts.app.ui.pages.OverviewPage
+import com.prothoughts.app.ui.pages.SetupPage
 import com.prothoughts.app.ui.pages.UpdatesPage
 import com.prothoughts.app.update.Updater
 
@@ -69,7 +70,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pages = listOf(
-            OverviewPage(this), OverlayPage(this), AppsPage(this), DisplayPage(this),
+            SetupPage(this), OverviewPage(this), OverlayPage(this), AppsPage(this), DisplayPage(this),
             NetworkPage(this), UpdatesPage(this), BridgePage(this),
         )
 
@@ -83,7 +84,9 @@ class MainActivity : Activity() {
         root.addView(content, lp(0, MATCH, 1f))
         setContentView(root)
 
-        show(savedInstanceState?.getInt("page") ?: 0)
+        // First launch, or Full mode that was never connected: open Start here.
+        val firstPage = if (!Prefs.setupSeen || (Prefs.setupMode == Prefs.SETUP_FULL && !Prefs.bridgeApproved)) 0 else 1
+        show(savedInstanceState?.getInt("page") ?: firstPage)
         ProService.sync(this)
     }
 
@@ -97,7 +100,7 @@ class MainActivity : Activity() {
         LiveStats.start(this)
         Bridge.addListener(bridgeListener)
         Updater.addListener(updateListener)
-        if (!Bridge.isConnected && Prefs.bridgeApproved && Prefs.bridgeAutoConnect &&
+        if (!Bridge.isConnected && Prefs.bridgeApproved && Prefs.bridgeAutoConnect && Prefs.setupMode == Prefs.SETUP_FULL &&
             Bridge.state != Bridge.State.CONNECTING
         ) {
             Bridge.connectAutoAsync(allowPrompt = false)

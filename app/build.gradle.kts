@@ -15,8 +15,8 @@ android {
         targetSdk = 32
         // Bump both of these for every release. The build on main publishes
         // a GitHub release named v<versionName>, which the in-app updater reads.
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         buildConfigField("String", "UPDATE_REPO", "\"luaslucas422-lab/Prothoughts\"")
     }
 

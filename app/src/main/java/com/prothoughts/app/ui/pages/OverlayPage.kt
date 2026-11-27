@@ -55,8 +55,8 @@ class OverlayPage(act: MainActivity) : Page(act) {
         )
         bridgeBanner = Banner(
             ctx, Palette.ACCENT,
-            "The shell bridge is not connected. Your choices are saved and applied when it connects.",
-            PtButton(ctx, "Set up") { act.go(BridgePage::class.java) },
+            "Not connected yet. Your choices are saved and applied once setup is done.",
+            PtButton(ctx, "Start here") { act.go(SetupPage::class.java) },
         )
         col.section(ovrBanner, 20.dp)
         col.section(bridgeBanner, 12.dp)
@@ -216,7 +216,7 @@ class OverlayPage(act: MainActivity) : Page(act) {
 
     private fun refreshBanners() {
         ovrBanner.visibility = if (MetricsHud.isInstalled(ctx)) View.GONE else View.VISIBLE
-        bridgeBanner.visibility = if (Bridge.isConnected) View.GONE else View.VISIBLE
+        bridgeBanner.visibility = if (Bridge.isConnected || Prefs.setupMode == Prefs.SETUP_BASIC) View.GONE else View.VISIBLE
     }
 
     private fun refreshRules() {

@@ -70,37 +70,45 @@ class ProService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var lastViaBridge: Boolean? = null
+
     private fun step() {
-        if (!Bridge.isConnected) {
+        if (!Bridge.isConnected && Prefs.setupMode == Prefs.SETUP_FULL) {
             val now = System.currentTimeMillis()
             if (Prefs.bridgeAutoConnect && Prefs.bridgeApproved && now - lastConnectAttempt > RECONNECT_MS) {
                 lastConnectAttempt = now
                 Bridge.connectAuto(allowPrompt = false)
-            }
-            if (!Bridge.isConnected) {
-                lastShown = null
-                dirty = true
-                note("Waiting for the shell bridge")
-                return
             }
         }
 
         // Connected and the overlay is off: display settings were re-applied on connect, nothing else to do.
         if (!Prefs.overlayEnabled) return
 
+        // Resend everything when switching between the bridge and direct (Basic mode) control.
+        val viaBridge = Bridge.isConnected
+        if (viaBridge != lastViaBridge) {
+            lastViaBridge = viaBridge
+            dirty = true
+        }
+
         if (dirty) {
             dirty = false
             lastShown = null
-            Bridge.run(MetricsHud.configureScript(), 30_000)
+            MetricsHud.send(this, MetricsHud.configureCommands())
         }
 
         val pkg = ForegroundApp.current(this)
         val show = OverlayRules.shouldShow(pkg, packageName)
         if (show != lastShown) {
-            val r = Bridge.run(if (show) MetricsHud.showScript() else MetricsHud.hideScript())
-            if (r != null) lastShown = show
+            if (MetricsHud.send(this, if (show) MetricsHud.showCommands() else MetricsHud.hideCommands())) lastShown = show
         }
-        note(if (show) "Overlay on" else "Overlay hidden for this app")
+        note(
+            when {
+                !show -> "Overlay hidden for this app"
+                viaBridge -> "Overlay on"
+                else -> "Overlay on (Basic mode)"
+            },
+        )
     }
 
     private fun note(text: String) {
@@ -134,7 +142,10 @@ class ProService : Service() {
 
         /** Overlay on, or display settings still waiting to be re-applied. */
         fun needed(): Boolean = Prefs.overlayEnabled ||
-            (!Bridge.isConnected && Prefs.bridgeAutoConnect && Prefs.reapplyOnConnect && DisplayTuner.hasOverrides())
+            (
+                Prefs.setupMode == Prefs.SETUP_FULL && !Bridge.isConnected && Prefs.bridgeAutoConnect &&
+                    Prefs.reapplyOnConnect && DisplayTuner.hasOverrides()
+                )
 
         /** Starts or stops the service to match the settings. */
         fun sync(context: Context) {
@@ -147,7 +158,10 @@ class ProService : Service() {
                 }
             } else {
                 context.stopService(i)
-                if (Bridge.isConnected && !Prefs.overlayEnabled) Bridge.runAsync(MetricsHud.hideScript())
+                if (!Prefs.overlayEnabled) {
+                    if (Bridge.isConnected) Bridge.runAsync(MetricsHud.hideScript())
+                    else MetricsHud.send(context, MetricsHud.hideCommands())
+                }
             }
         }
     }

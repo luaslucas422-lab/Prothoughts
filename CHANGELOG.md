@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+Easier setup.
+
+- New Start here screen: a short checklist that ticks itself off, with buttons that open the right screens.
+- Basic mode for headsets without developer mode: the overlay, battery and network work without any setup beyond OVR Metrics Tool.
+- Open Wireless debugging and app access screens straight from Pro Thoughts where the headset allows it.
+
 ## 1.1.0
 
 Standalone mode: no PC needed.

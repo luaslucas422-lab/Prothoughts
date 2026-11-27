@@ -58,7 +58,14 @@ class DisplayPage(act: MainActivity) : Page(act) {
     private lateinit var status: TextView
     private lateinit var current: TextView
 
-    private val bridgeListener: () -> Unit = { bridgeBanner.visibility = if (Bridge.isConnected) View.GONE else View.VISIBLE }
+    private val bridgeListener: () -> Unit = {
+        bridgeBanner.visibility = if (Bridge.isConnected) View.GONE else View.VISIBLE
+        bridgeBanner.textView.text = if (Prefs.setupMode == Prefs.SETUP_BASIC) {
+            "FPS, graphics and resolution need Full mode with developer mode. Pick Full on Start here."
+        } else {
+            "Connect the shell bridge to apply these settings to the headset."
+        }
+    }
 
     private val scalePresets = listOf(0.8f, 1.0f, 1.2f, 1.4f, 1.6f)
     private val levelNames = listOf("Auto", "0", "1", "2", "3", "4", "5")
@@ -71,7 +78,7 @@ class DisplayPage(act: MainActivity) : Page(act) {
         bridgeBanner = Banner(
             ctx, Palette.ACCENT,
             "Connect the shell bridge to apply these settings to the headset.",
-            PtButton(ctx, "Set up") { act.go(BridgePage::class.java) },
+            PtButton(ctx, "Set up") { act.go(SetupPage::class.java) },
         )
         col.section(bridgeBanner, 20.dp)
         col.section(refreshCard())

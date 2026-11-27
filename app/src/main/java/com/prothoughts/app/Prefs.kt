@@ -58,6 +58,8 @@ object Prefs {
     var bridgeMode by int("bridge_mode", BRIDGE_HEADSET)
     var wirelessPaired by bool("wireless_paired", false)
     var wirelessPort by int("wireless_port", 0)
+    var setupMode by int("setup_mode", SETUP_FULL)
+    var setupSeen by bool("setup_seen", false)
 
     // Updates
     var autoUpdateCheck by bool("auto_update_check", true)
@@ -83,6 +85,8 @@ object Prefs {
         JSONObject()
     }
 
+    const val SETUP_FULL = 0
+    const val SETUP_BASIC = 1
     const val BRIDGE_HEADSET = 0
     const val BRIDGE_PC = 1
     const val OVERLAY_EVERYWHERE = 0

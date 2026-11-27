@@ -1,5 +1,6 @@
 package com.prothoughts.app.core
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -73,39 +74,96 @@ object MetricsHud {
         }
     }
 
-    private fun broadcast(action: String, extras: String = ""): String =
-        "am broadcast -n $RECEIVER -a $PACKAGE.$action $extras".trim()
+    /** One OVR Metrics Tool command. Sent through the shell bridge, or straight to the app in Basic mode. */
+    class Command(val action: String, val extras: List<Pair<String, Any>> = emptyList()) {
+        fun toShell(): String {
+            val sb = StringBuilder("am broadcast -n $RECEIVER -a $PACKAGE.$action")
+            for ((k, v) in extras) {
+                when (v) {
+                    is Boolean -> sb.append(" --eb $k $v")
+                    is Float -> sb.append(" --ef $k ${String.format(Locale.US, "%.2f", v)}")
+                    else -> sb.append(" --es $k $v")
+                }
+            }
+            return sb.append(" >/dev/null").toString()
+        }
 
-    private fun f(v: Float) = String.format(Locale.US, "%.2f", v)
+        fun toIntent(): Intent {
+            val i = Intent("$PACKAGE.$action").setComponent(ComponentName(PACKAGE, "$PACKAGE.SettingsBroadcastReceiver"))
+            for ((k, v) in extras) {
+                when (v) {
+                    is Boolean -> i.putExtra(k, v)
+                    is Float -> i.putExtra(k, v)
+                    else -> i.putExtra(k, v.toString())
+                }
+            }
+            return i
+        }
+    }
 
     fun enabledModules(): List<HudModule> =
         Prefs.hudModules.mapNotNull { name -> HudModule.values().firstOrNull { it.name == name } }
 
     /** Shows the overlay with the saved placement. */
-    fun showScript(): String {
-        val sb = StringBuilder("--eb headlocked ${Prefs.hudHeadlocked}")
-        sb.append(" --ef pitch ${f(Prefs.hudPitch)}")
-        sb.append(" --ef yaw ${f(Prefs.hudYaw)}")
-        sb.append(" --ef scale ${f(Prefs.hudScale)}")
-        if (Prefs.hudHeadlocked) sb.append(" --ef distance ${f(Prefs.hudDistance)}")
-        return broadcast("ENABLE_OVERLAY", sb.toString())
+    fun showCommands(): List<Command> {
+        val extras = mutableListOf<Pair<String, Any>>(
+            "headlocked" to Prefs.hudHeadlocked,
+            "pitch" to Prefs.hudPitch,
+            "yaw" to Prefs.hudYaw,
+            "scale" to Prefs.hudScale,
+        )
+        if (Prefs.hudHeadlocked) extras += "distance" to Prefs.hudDistance
+        return listOf(Command("ENABLE_OVERLAY", extras))
     }
 
-    fun hideScript(): String = broadcast("DISABLE_OVERLAY")
+    fun hideCommands(): List<Command> = listOf(Command("DISABLE_OVERLAY"))
 
     /** Picks which stats and graphs appear. Sent once after any change, not every tick. */
-    fun configureScript(): String {
+    fun configureCommands(): List<Command> {
         val on = enabledModules()
         val shown = on.flatMap { it.stats }.toSet()
         val graphed = if (Prefs.hudGraphs) on.flatMap { it.graphStats }.toSet() else emptySet()
         val all = HudModule.values().flatMap { it.stats }.distinct()
         val allGraphs = HudModule.values().flatMap { it.graphStats }.distinct()
 
-        val cmds = ArrayList<String>()
-        cmds += broadcast(if (shown.isEmpty()) "DISABLE_STATS" else "ENABLE_STATS")
-        for (s in all) cmds += broadcast(if (s in shown) "ENABLE_STAT" else "DISABLE_STAT", "--es stat $s")
-        cmds += broadcast(if (graphed.isEmpty()) "DISABLE_GRAPH" else "ENABLE_GRAPH")
-        for (s in allGraphs) cmds += broadcast(if (s in graphed) "ENABLE_GRAPH" else "DISABLE_GRAPH", "--es stat $s")
-        return cmds.joinToString(" >/dev/null; ") + " >/dev/null"
+        val cmds = ArrayList<Command>()
+        cmds += Command(if (shown.isEmpty()) "DISABLE_STATS" else "ENABLE_STATS")
+        for (s in all) cmds += Command(if (s in shown) "ENABLE_STAT" else "DISABLE_STAT", listOf("stat" to s))
+        cmds += Command(if (graphed.isEmpty()) "DISABLE_GRAPH" else "ENABLE_GRAPH")
+        for (s in allGraphs) cmds += Command(if (s in graphed) "ENABLE_GRAPH" else "DISABLE_GRAPH", listOf("stat" to s))
+        return cmds
+    }
+
+    fun showScript(): String = script(showCommands())
+    fun hideScript(): String = script(hideCommands())
+    fun configureScript(): String = script(configureCommands())
+    private fun script(cmds: List<Command>) = cmds.joinToString("; ") { it.toShell() }
+
+    /**
+     * Blocking when the bridge is connected. Without it (Basic mode) the commands
+     * go straight to OVR Metrics Tool as broadcasts, which needs no developer mode.
+     */
+    fun send(context: Context, cmds: List<Command>): Boolean {
+        if (Bridge.isConnected) {
+            val r = Bridge.run(script(cmds), 30_000)
+            if (r != null) return true
+        }
+        return try {
+            for (c in cmds) context.sendBroadcast(c.toIntent())
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Opens OVR Metrics Tool so its own overlay switch can be used. */
+    fun openApp(context: Context): Boolean {
+        val i = context.packageManager.getLaunchIntentForPackage(PACKAGE) ?: return false
+        return try {
+            context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 }

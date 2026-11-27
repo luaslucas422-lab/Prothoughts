@@ -29,6 +29,22 @@ Horizon OS only draws one overlay on top of immersive games: Meta's own **OVR Me
 
 Refresh rate, quality and resolution use the `debug.oculus.*` system properties Meta documents for Quest. Both need shell access, so Pro Thoughts connects to the headset's own debugging service (the "shell bridge"). Nothing leaves the headset.
 
+## Quick start
+
+Open Pro Thoughts and follow **Start here**. Each step ticks itself off.
+
+**Full** (everything, needs developer mode)
+1. Phone: Meta Horizon app, Menu, Devices, your headset, Headset settings, Developer mode on. Restart the headset.
+2. Get OVR Metrics Tool from the Store.
+3. Headset: Settings, System, Developer, Wireless debugging on. Choose Always allow.
+4. Tap Pair device with pairing code. Type the 6 numbers into Pro Thoughts.
+5. Turn on the overlay. Done.
+
+**Basic** (no developer mode: overlay, battery, network)
+1. Get OVR Metrics Tool from the Store.
+2. Turn on the overlay in Pro Thoughts.
+3. Not showing? Open OVR Metrics Tool, switch on Enable Persistent Overlay, restart once.
+
 ## Setup (standalone, no PC)
 
 1. Turn on developer mode for the headset in the Meta Horizon phone app.
