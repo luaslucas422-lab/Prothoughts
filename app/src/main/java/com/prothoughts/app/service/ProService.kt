@@ -14,14 +14,16 @@ import android.util.Log
 import com.prothoughts.app.Prefs
 import com.prothoughts.app.R
 import com.prothoughts.app.core.Bridge
+import com.prothoughts.app.core.DisplayTuner
 import com.prothoughts.app.core.ForegroundApp
 import com.prothoughts.app.core.MetricsHud
 import com.prothoughts.app.core.OverlayRules
 import com.prothoughts.app.ui.MainActivity
 
 /**
- * Keeps the OVR Metrics overlay in step with the app that is in front.
- * Runs while the overlay is switched on.
+ * Keeps the shell bridge connected and the OVR Metrics overlay in step with
+ * the app that is in front. Runs while the overlay is on, and after a restart
+ * until saved display settings have been re-applied.
  */
 class ProService : Service() {
 
@@ -41,7 +43,7 @@ class ProService : Service() {
             } catch (t: Throwable) {
                 Log.w(TAG, "watch step failed", t)
             }
-            if (Prefs.overlayEnabled) handler.postDelayed(this, INTERVAL_MS) else stopSelf()
+            if (needed()) handler.postDelayed(this, INTERVAL_MS) else stopSelf()
         }
     }
 
@@ -69,13 +71,11 @@ class ProService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun step() {
-        if (!Prefs.overlayEnabled) return
-
         if (!Bridge.isConnected) {
             val now = System.currentTimeMillis()
             if (Prefs.bridgeAutoConnect && Prefs.bridgeApproved && now - lastConnectAttempt > RECONNECT_MS) {
                 lastConnectAttempt = now
-                Bridge.connect(Prefs.bridgePort, allowPrompt = false)
+                Bridge.connectAuto(allowPrompt = false)
             }
             if (!Bridge.isConnected) {
                 lastShown = null
@@ -84,6 +84,9 @@ class ProService : Service() {
                 return
             }
         }
+
+        // Connected and the overlay is off: display settings were re-applied on connect, nothing else to do.
+        if (!Prefs.overlayEnabled) return
 
         if (dirty) {
             dirty = false
@@ -129,10 +132,14 @@ class ProService : Service() {
         private const val INTERVAL_MS = 1500L
         private const val RECONNECT_MS = 15_000L
 
-        /** Starts or stops the service to match the overlay switch. */
+        /** Overlay on, or display settings still waiting to be re-applied. */
+        fun needed(): Boolean = Prefs.overlayEnabled ||
+            (!Bridge.isConnected && Prefs.bridgeAutoConnect && Prefs.reapplyOnConnect && DisplayTuner.hasOverrides())
+
+        /** Starts or stops the service to match the settings. */
         fun sync(context: Context) {
             val i = Intent(context, ProService::class.java)
-            if (Prefs.overlayEnabled) {
+            if (needed()) {
                 try {
                     context.startForegroundService(i)
                 } catch (e: Exception) {
@@ -140,7 +147,7 @@ class ProService : Service() {
                 }
             } else {
                 context.stopService(i)
-                if (Bridge.isConnected) Bridge.runAsync(MetricsHud.hideScript())
+                if (Bridge.isConnected && !Prefs.overlayEnabled) Bridge.runAsync(MetricsHud.hideScript())
             }
         }
     }
@@ -148,6 +155,8 @@ class ProService : Service() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && Prefs.overlayEnabled) ProService.sync(context)
+        // After a restart this brings the bridge back (switching Wireless debugging on
+        // when allowed), re-applies display settings and restores the overlay.
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) ProService.sync(context)
     }
 }

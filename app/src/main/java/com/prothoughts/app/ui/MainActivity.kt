@@ -84,7 +84,7 @@ class MainActivity : Activity() {
         setContentView(root)
 
         show(savedInstanceState?.getInt("page") ?: 0)
-        if (Prefs.overlayEnabled) ProService.sync(this)
+        ProService.sync(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -100,7 +100,7 @@ class MainActivity : Activity() {
         if (!Bridge.isConnected && Prefs.bridgeApproved && Prefs.bridgeAutoConnect &&
             Bridge.state != Bridge.State.CONNECTING
         ) {
-            Bridge.connectAsync(Prefs.bridgePort, allowPrompt = false)
+            Bridge.connectAutoAsync(allowPrompt = false)
         }
         Updater.checkIfDue()
         refreshRail()

@@ -27,17 +27,22 @@ A performance toolkit for Meta Quest 3 and 3S. It runs on the headset as a 2D ap
 
 Horizon OS only draws one overlay on top of immersive games: Meta's own **OVR Metrics Tool** (free on the Store). Pro Thoughts controls it through its documented broadcast commands, and watches which app is in front to apply your per-app rules.
 
-Refresh rate, quality and resolution use the `debug.oculus.*` system properties Meta documents for Quest. Both need shell access, so Pro Thoughts connects to the headset's own debugging service on `127.0.0.1` (the "shell bridge"). Nothing leaves the headset.
+Refresh rate, quality and resolution use the `debug.oculus.*` system properties Meta documents for Quest. Both need shell access, so Pro Thoughts connects to the headset's own debugging service (the "shell bridge"). Nothing leaves the headset.
 
-## Setup
+## Setup (standalone, no PC)
 
 1. Turn on developer mode for the headset in the Meta Horizon phone app.
 2. Install **OVR Metrics Tool** from the Store.
-3. Install the latest `ProThoughts-x.y.z.apk` from [Releases](https://github.com/luaslucas422-lab/Prothoughts/releases) with SideQuest or `adb install`.
-4. With the headset plugged into a PC, run `adb tcpip 5555`.
-5. Open Pro Thoughts, go to Shell bridge, press Connect and choose Allow in the headset (tick "Always allow").
+3. Install the latest `ProThoughts-x.y.z.apk` from [Releases](https://github.com/luaslucas422-lab/Prothoughts/releases).
+4. In the headset: Settings, System, Developer, turn on **Wireless debugging** (allow on this network, tick Always allow).
+5. Tap Wireless debugging, then **Pair device with pairing code**. Keep that window open beside Pro Thoughts.
+6. In Pro Thoughts, Shell bridge, This headset only: type the 6-digit code and press Pair. The port fills in by itself.
 
-Step 4 is needed again after every headset restart. Settings applied with system properties also reset on restart; with "Re-apply on connect" on, they come back as soon as the bridge reconnects.
+That is the only setup. After a restart Pro Thoughts switches Wireless debugging back on, reconnects and re-applies your settings and overlay on its own, as long as the headset is on the same Wi-Fi network.
+
+## Setup with a PC
+
+For headsets without Wireless debugging: plug into a PC, run `adb tcpip 5555`, then in Pro Thoughts choose With a PC and press Connect. This is needed again after every restart.
 
 ## Limits
 

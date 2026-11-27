@@ -55,6 +55,8 @@ object Prefs {
     var bridgePort by int("bridge_port", 5555)
     var bridgeAutoConnect by bool("bridge_auto", true)
     var bridgeApproved by bool("bridge_approved", false)
+    var bridgeMode by int("bridge_mode", BRIDGE_HEADSET)
+    var wirelessPaired by bool("wireless_paired", false)
 
     // Updates
     var autoUpdateCheck by bool("auto_update_check", true)
@@ -80,6 +82,8 @@ object Prefs {
         JSONObject()
     }
 
+    const val BRIDGE_HEADSET = 0
+    const val BRIDGE_PC = 1
     const val OVERLAY_EVERYWHERE = 0
     const val OVERLAY_CHOSEN = 1
     const val RULE_DEFAULT = 0

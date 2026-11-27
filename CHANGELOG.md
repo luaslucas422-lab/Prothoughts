@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+Standalone mode: no PC needed.
+
+- Pair Pro Thoughts with the headset's own Wireless debugging using the 6-digit code. The pairing port is found automatically.
+- After a restart, Pro Thoughts switches Wireless debugging back on by itself, reconnects, re-applies display settings and restores the overlay.
+- The Shell bridge page now has two modes: This headset only, and With a PC.
+
 ## 1.0.0
 
 First release.

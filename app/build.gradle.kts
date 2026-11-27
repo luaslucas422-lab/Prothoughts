@@ -15,8 +15,8 @@ android {
         targetSdk = 32
         // Bump both of these for every release. The build on main publishes
         // a GitHub release named v<versionName>, which the in-app updater reads.
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         buildConfigField("String", "UPDATE_REPO", "\"luaslucas422-lab/Prothoughts\"")
     }
 
@@ -55,6 +55,12 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+}
+
+dependencies {
+    // Wireless debugging pairing and TLS transport, so no PC is needed.
+    implementation("com.github.MuntashirAkon:libadb-android:1.0.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.2")
 }
 
 kotlin {

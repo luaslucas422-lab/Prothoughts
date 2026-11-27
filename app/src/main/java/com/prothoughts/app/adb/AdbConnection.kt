@@ -17,7 +17,26 @@ import java.nio.ByteOrder
 class AdbAuthException(message: String) : IOException(message)
 class AdbProtocolException(message: String) : IOException(message)
 
-class ShellOutput(val code: Int, val text: String)
+class ShellOutput(val code: Int, val text: String) {
+    companion object {
+        const val EXIT_MARK = "__pt_exit:"
+
+        fun wrap(command: String) = "$command\necho $EXIT_MARK\$?"
+
+        fun parse(text: String): ShellOutput {
+            val idx = text.lastIndexOf(EXIT_MARK)
+            if (idx < 0) return ShellOutput(-1, text.trim())
+            val code = text.substring(idx + EXIT_MARK.length).trim().takeWhile { it.isDigit() }.toIntOrNull() ?: -1
+            return ShellOutput(code, text.substring(0, idx).trimEnd())
+        }
+    }
+}
+
+/** Anything that can run shell commands on the headset. */
+interface ShellTransport : Closeable {
+    val isOpen: Boolean
+    fun shell(command: String, timeoutMs: Int): ShellOutput
+}
 
 /**
  * Minimal client for the classic adb TCP transport (the one opened by
@@ -29,7 +48,7 @@ class AdbConnection(
     private val host: String,
     private val port: Int,
     private val keys: AdbKeys,
-) : Closeable {
+) : ShellTransport {
 
     private var socket: Socket? = null
     private lateinit var input: InputStream
@@ -37,7 +56,7 @@ class AdbConnection(
     private var nextLocalId = 1
 
     @Volatile
-    var isOpen = false
+    final override var isOpen = false
         private set
 
     fun connect(allowPrompt: Boolean, onAwaitingApproval: () -> Unit) {
@@ -89,10 +108,10 @@ class AdbConnection(
 
     /** Runs one command through `shell:` and returns its output and exit code. */
     @Synchronized
-    fun shell(command: String, timeoutMs: Int): ShellOutput {
+    override fun shell(command: String, timeoutMs: Int): ShellOutput {
         if (!isOpen) throw IOException("Not connected")
         val localId = nextLocalId++
-        val wrapped = "$command\necho $EXIT_MARK\$?"
+        val wrapped = ShellOutput.wrap(command)
         send(A_OPEN, localId, 0, "shell:$wrapped\u0000".toByteArray(Charsets.UTF_8))
 
         val buf = ByteArrayOutputStream()
@@ -120,11 +139,7 @@ class AdbConnection(
             socket?.soTimeout = 0
         }
 
-        val text = buf.toString("UTF-8")
-        val idx = text.lastIndexOf(EXIT_MARK)
-        if (idx < 0) return ShellOutput(-1, text.trim())
-        val code = text.substring(idx + EXIT_MARK.length).trim().takeWhile { it.isDigit() }.toIntOrNull() ?: -1
-        return ShellOutput(code, text.substring(0, idx).trimEnd())
+        return ShellOutput.parse(buf.toString("UTF-8"))
     }
 
     override fun close() {
@@ -194,7 +209,6 @@ class AdbConnection(
         const val HANDSHAKE_TIMEOUT_MS = 8000
         const val APPROVAL_TIMEOUT_MS = 90_000
 
-        const val EXIT_MARK = "__pt_exit:"
         val EMPTY = ByteArray(0)
     }
 }

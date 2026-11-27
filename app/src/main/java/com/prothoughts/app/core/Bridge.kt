@@ -1,12 +1,17 @@
 package com.prothoughts.app.core
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.prothoughts.app.Prefs
 import com.prothoughts.app.adb.AdbAuthException
 import com.prothoughts.app.adb.AdbConnection
 import com.prothoughts.app.adb.AdbKeys
+import com.prothoughts.app.adb.PtAdbManager
+import com.prothoughts.app.adb.ShellTransport
+import com.prothoughts.app.adb.WirelessTransport
 import com.prothoughts.app.service.ProService
 import java.io.EOFException
 import java.io.File
@@ -42,7 +47,8 @@ object Bridge {
 
     private lateinit var app: Context
     private lateinit var keys: AdbKeys
-    private var conn: AdbConnection? = null
+    private var conn: ShellTransport? = null
+    private var wireless: PtAdbManager? = null
     private val lock = Any()
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "pt-bridge").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
@@ -75,7 +81,93 @@ object Bridge {
         notifyChanged()
     }
 
-    /** Blocking. Returns true once connected. */
+    /** Whether this Android version supports pairing on the headset itself. */
+    val headsetModeSupported get() = Build.VERSION.SDK_INT >= 30
+
+    /** Blocking. Connects the way the user chose on the Shell bridge page. */
+    fun connectAuto(allowPrompt: Boolean): Boolean =
+        if (Prefs.bridgeMode == Prefs.BRIDGE_HEADSET) connectWireless() else connect(Prefs.bridgePort, allowPrompt)
+
+    private fun manager(): PtAdbManager = wireless ?: PtAdbManager(keys).also { wireless = it }
+
+    /** Blocking. Pairs with the code from "Pair device with pairing code", then connects. */
+    fun pair(port: Int, code: String): Boolean {
+        synchronized(lock) {
+            if (!headsetModeSupported) {
+                setState(State.FAILED, "Pairing on the headset needs Android 11 or newer.")
+                return false
+            }
+            setState(State.CONNECTING, null)
+            val ok = try {
+                manager().pair("127.0.0.1", port, code)
+            } catch (e: Exception) {
+                setState(State.FAILED, "Pairing failed: ${e.message ?: e.javaClass.simpleName}. Check the code and try again.")
+                return false
+            }
+            if (!ok) {
+                setState(State.FAILED, "Pairing was refused. Check the code, it changes every time the dialog opens.")
+                return false
+            }
+            Prefs.wirelessPaired = true
+            Prefs.bridgeMode = Prefs.BRIDGE_HEADSET
+        }
+        return connectWireless()
+    }
+
+    /** Blocking. Connects over Wireless debugging, switching it on first when allowed. */
+    fun connectWireless(): Boolean {
+        synchronized(lock) {
+            if (conn?.isOpen == true && state == State.CONNECTED) return true
+            if (!headsetModeSupported) {
+                setState(State.FAILED, "Wireless debugging on the headset needs Android 11 or newer. Use the PC method.")
+                return false
+            }
+            setState(State.CONNECTING, null)
+            val switchedOn = enableWirelessDebugging()
+            if (switchedOn) Thread.sleep(1500)
+            val m = manager()
+            val ok = try {
+                m.autoConnect(app, 10_000)
+            } catch (e: Exception) {
+                false
+            }
+            if (!ok) {
+                setState(
+                    State.FAILED,
+                    if (!Prefs.wirelessPaired) "Not paired yet. Follow the steps below to pair this headset."
+                    else if (canWriteSecureSettings()) "Could not reach Wireless debugging. Make sure Wi-Fi is on."
+                    else "Could not reach Wireless debugging. Turn it on in Settings, System, Developer.",
+                )
+                return false
+            }
+            conn = WirelessTransport(m)
+            Prefs.bridgeApproved = true
+            setState(State.CONNECTED, null)
+            onConnected()
+            return true
+        }
+    }
+
+    fun canWriteSecureSettings(): Boolean =
+        app.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED
+
+    /** Turns Wireless debugging on. Returns true if it was off and is now on. */
+    private fun enableWirelessDebugging(): Boolean {
+        if (!canWriteSecureSettings()) return false
+        return try {
+            val cr = app.contentResolver
+            if (android.provider.Settings.Global.getInt(cr, "adb_wifi_enabled", 0) == 1) {
+                false
+            } else {
+                android.provider.Settings.Global.putInt(cr, "adb_enabled", 1)
+                android.provider.Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Blocking. Classic adb over TCP, opened from a PC with adb tcpip. */
     fun connect(port: Int, allowPrompt: Boolean): Boolean {
         synchronized(lock) {
             if (conn?.isOpen == true && state == State.CONNECTED) return true
@@ -130,6 +222,20 @@ object Bridge {
         }
     }
 
+    fun connectAutoAsync(allowPrompt: Boolean, done: ((Boolean) -> Unit)? = null) {
+        io.execute {
+            val ok = connectAuto(allowPrompt)
+            if (done != null) main.post { done(ok) }
+        }
+    }
+
+    fun pairAsync(port: Int, code: String, done: ((Boolean) -> Unit)? = null) {
+        io.execute {
+            val ok = pair(port, code)
+            if (done != null) main.post { done(ok) }
+        }
+    }
+
     fun runAsync(command: String, timeoutMs: Int = 10_000, done: ((Result?) -> Unit)? = null) {
         io.execute {
             val r = run(command, timeoutMs)
@@ -139,8 +245,12 @@ object Bridge {
 
     private fun onConnected() {
         val pkg = app.packageName
-        // Lets Pro Thoughts see which app is in front and install its own updates.
-        run("appops set $pkg GET_USAGE_STATS allow; appops set $pkg REQUEST_INSTALL_PACKAGES allow")
+        // Lets Pro Thoughts see which app is in front, install its own updates and
+        // switch Wireless debugging back on after a restart.
+        run(
+            "appops set $pkg GET_USAGE_STATS allow; appops set $pkg REQUEST_INSTALL_PACKAGES allow; " +
+                "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS",
+        )
         if (Prefs.reapplyOnConnect && DisplayTuner.hasOverrides()) run(DisplayTuner.applyScript())
         main.post {
             try {
